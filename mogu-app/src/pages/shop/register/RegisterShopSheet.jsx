@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { color, font } from '../../../theme/tokens';
 import { useAuth } from '../../../context/AuthContext';
-import { clearDraft, fetchRegisterResult, fetchShopQuota, loadDraft, registerErrorMessage, saveDraft } from '../../../lib/shops';
+import { clearDraft, fetchRegisterResult, fetchShopQuota, loadDraft, registerErrorInfo, saveDraft } from '../../../lib/shops';
 import { emptyForm, missingLabels, stepDone, toDateKey, todayKey, yesterdayKey } from '../../../lib/registerForm';
 import RegisterSheet from '../../../components/ui/RegisterSheet';
 import ConfirmSheet from '../../../components/ui/ConfirmSheet';
@@ -173,17 +173,26 @@ export default function RegisterShopSheet({ onClose, onOpenShop, onAddPhoto, onR
     // ⑱-18 登録中
     body = <LoadingState label="登録しています" />;
   } else if (sendError) {
-    // ⑱-19 通信できないとき（入れた内容は消えない）
+    // ⑱-19 送れなかったとき（入れた内容は消えない）
+    const info = registerErrorInfo(sendError);
     body = (
-      <EmptyState
-        title="通信できません"
-        description={`${registerErrorMessage(sendError)}\n入れた内容は消えていません。`}
-        actions={[
-          { label: 'もう一度送る', onClick: send },
-          { label: '戻る', onClick: () => setSendError(null), variant: 'secondary' },
-        ]}
-        style={{ flex: 1, paddingBottom: 40 }}
-      />
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', paddingBottom: 40 }}>
+        <EmptyState
+          title={info.title}
+          description={`${info.message}\n入れた内容は消えていません。`}
+          actions={[
+            { label: 'もう一度送る', onClick: send },
+            { label: '戻る', onClick: () => setSendError(null), variant: 'secondary' },
+          ]}
+          style={{ flex: 1 }}
+        />
+        {/* 理由が分からない失敗のときだけ、運営に伝えられるように中身を小さく出す */}
+        {info.detail && (
+          <p style={{ flex: 'none', margin: '8px 28px 0', fontSize: 11, lineHeight: 1.5, color: color.sub, textAlign: 'center', wordBreak: 'break-all', userSelect: 'text', WebkitUserSelect: 'text' }}>
+            くわしい理由：{info.detail}
+          </p>
+        )}
+      </div>
     );
   } else if (step === 'exists' && picked) {
     onBack = goBack;

@@ -12,7 +12,19 @@ export async function submitRegistration(userId, form) {
   try {
     for (const p of good) {
       // 1枚ずつ。途中で失敗したら、ここまでの写真を消す
-      uploaded.push(await uploadShopPhoto(userId, p));
+      try {
+        uploaded.push(await uploadShopPhoto(userId, p));
+      } catch (e) {
+        // 写真を送るところで止まった、と分かるようにする
+        e.stage = 'photo';
+        throw e;
+      }
+    }
+
+    if (uploaded.length === 0) {
+      const e = new Error('photo_required');
+      e.stage = 'register';
+      throw e;
     }
 
     const shopId = await registerShop({

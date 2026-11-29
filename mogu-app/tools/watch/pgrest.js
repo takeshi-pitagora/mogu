@@ -102,7 +102,9 @@ const server = http.createServer(async (req, res) => {
       const argSql = keys.map((k, i) => `${k} => $${i + 1}::${types[k] || 'text'}`).join(', ');
       const vals = keys.map((k) => {
         const v = args[k];
-        // jsonb・配列はそのまま文字にして渡す
+        const t = types[k] || '';
+        // 本物の PostgREST と同じく：配列の型には配列のまま、json には文字にして渡す
+        if (Array.isArray(v) && t.endsWith('[]')) return v;
         if (v !== null && typeof v === 'object') return JSON.stringify(v);
         return v;
       });
@@ -158,6 +160,17 @@ const server = http.createServer(async (req, res) => {
         calls.push({ kind: req.method.toLowerCase(), name: table, ok: true });
         return send(200, []);
       }
+    }
+
+    // 写真の置き場（Storage）のふり：受け取ったことにする
+    const mSt = /^\/storage\/v1\/object\/([^/]+)\/?(.*)$/.exec(url.pathname);
+    if (mSt && process.env.WATCH_FAIL_STORAGE && req.method === 'POST') {
+      calls.push({ kind: 'storage-post', name: mSt[1], ok: false, message: 'わざと失敗' });
+      return send(400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+    }
+    if (mSt) {
+      calls.push({ kind: 'storage-' + req.method.toLowerCase(), name: mSt[1] + '/' + decodeURIComponent(mSt[2] || ''), ok: true, bytes: body.length });
+      return send(200, { Key: mSt[1] + '/' + mSt[2], Id: 'x' });
     }
 
     if (url.pathname === '/__calls') return send(200, calls);

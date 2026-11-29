@@ -1,0 +1,71 @@
+const fs=require('fs'),path=require('path'),http=require('http'),puppeteer=require('puppeteer-core');
+const DIST='/home/claude/work/watch/dist',PORT=54343;
+const T={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json','.map':'application/json'};
+const sleep=m=>new Promise(r=>setTimeout(r,m));
+(async()=>{
+  const srv=http.createServer((q,s)=>{let f=path.join(DIST,decodeURIComponent(new URL(q.url,'http://x').pathname));
+    if(!fs.existsSync(f)||fs.statSync(f).isDirectory())f=path.join(DIST,'index.html');
+    s.writeHead(200,{'content-type':T[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(s);});
+  await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
+  const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--disable-gpu']});
+  const pg=await br.newPage();
+  const errs=[]; pg.on('pageerror',e=>errs.push(String(e).slice(0,160)));
+  pg.on('console',m=>{ if(m.type()==='error') errs.push('console: '+m.text().slice(0,200)); });
+  await pg.setViewport({width:393,height:852,deviceScaleFactor:2,isMobile:true,hasTouch:true});
+  await pg.goto(`http://127.0.0.1:${PORT}/`,{waitUntil:'networkidle2'});await sleep(2200);
+  await pg.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>(x.textContent||'').trim()==='はじめる');if(b)b.click();});
+  await sleep(800);
+  const tap=w=>pg.evaluate(t=>{const n=x=>(x||'').replace(/\s+/g,'');
+    const all=[...document.querySelectorAll('button,[role="button"],a[href],label')];
+    const h=all.find(b=>n(b.textContent)===n(t))||all.find(b=>n(b.textContent).includes(n(t))||n(b.getAttribute('aria-label')).includes(n(t)));
+    if(!h)return false;if(h.disabled)return 'disabled';h.click();return true;},w);
+  const typeIn=(sel,val)=>pg.evaluate((sel,val)=>{const e=typeof sel==='number'?[...document.querySelectorAll('input,textarea')][sel]:document.querySelector(sel);
+    if(!e)return false;const proto=e.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto,'value').set.call(e,val);e.dispatchEvent(new Event('input',{bubbles:true}));return true;},sel,val);
+  const sheet=()=>pg.evaluate(()=>{const d=[...document.querySelectorAll('[role="dialog"]')].pop();return (d?d.innerText:document.body.innerText).replace(/\s+/g,' ').slice(0,170);});
+  const step=async(label)=>{console.log(`[${label}]`, await sheet());};
+
+  await tap('お店を登録'); await sleep(1500);
+  // 下書きがあれば捨てて最初から
+  if ((await sheet()).includes('下書き')) { await tap('最初から'); await sleep(800); }
+  await typeIn('input','通しテスト食堂'); await sleep(1500);
+  console.log('新しく登録する:', await tap('新しく登録する')); await sleep(1100);
+  await step('駅');
+  await tap('駅を選ぶ'); await sleep(1200);
+  await typeIn('input[aria-label="駅をさがす"]','うえの'); await sleep(1100);
+  await tap('上野駅'); await sleep(800);
+  await pg.evaluate(()=>{const e=[...document.querySelectorAll('input')].pop();Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value').set.call(e,'5');e.dispatchEvent(new Event('input',{bubbles:true}));});
+  await sleep(500); console.log('次へ:', await tap('次へ')); await sleep(1000);
+  await step('ジャンル');
+  await tap('イタリアン'); await sleep(500); console.log('次へ:', await tap('次へ')); await sleep(1000);
+  await step('行った日');
+  await tap('今日'); await sleep(300); await tap('夜'); await sleep(300);
+  await tap('¥2,000〜¥3,000'); await sleep(300); await tap('男性'); await sleep(400);
+  console.log('次へ:', await tap('次へ')); await sleep(1000);
+  await step('写真');
+  // 写真を足す → 注意のシート → ライブラリから選ぶ → ファイルを選ぶ
+  await tap('写真を足す'); await sleep(900);
+  const [chooser] = await Promise.all([pg.waitForFileChooser({timeout:8000}).catch(e=>null), tap('ライブラリから選ぶ')]);
+  console.log('ファイル選択が開いた:', !!chooser);
+  if (chooser) await chooser.accept(['/home/claude/work/watch/test_photo.jpg']);
+  await sleep(4000);
+  await step('写真を入れたあと');
+  console.log('次へ:', await tap('次へ')); await sleep(1000);
+  await step('イチ押し');
+  // イチ押しの最初の選択肢を押す
+  const hk=await pg.evaluate(()=>{const d=[...document.querySelectorAll('[role="dialog"]')].pop();const b=[...d.querySelectorAll('button[aria-pressed]')][0];if(b){b.click();return b.textContent.trim().slice(0,20);}return null;});
+  console.log('イチ押しで押した:', hk); await sleep(500);
+  console.log('次へ:', await tap('次へ')); await sleep(1000);
+  await step('任意');
+  console.log('確認へ:', await tap('登録の前の確認へ')); await sleep(1000);
+  await step('確認');
+  console.log('関係者ではありません:', await tap('関係者ではありません')); await sleep(500);
+  await fetch('http://127.0.0.1:54330/__reset').catch(()=>{});
+  console.log('登録する:', await tap('登録する')); await sleep(6000);
+  await step('送ったあと');
+  const calls=await (await fetch('http://127.0.0.1:54330/__calls')).json();
+  console.log('サーバーへの呼び出し:'); calls.forEach(c=>console.log('  ',c.kind,c.name,c.ok?'':'← 失敗: '+c.message, c.bytes!==undefined?`(${c.bytes}文字)`:''));
+  console.log('JSエラー:', errs.slice(0,4));
+  await pg.screenshot({path:'/home/claude/work/watch/regfull_end.png'});
+  await br.close();srv.close();
+})();

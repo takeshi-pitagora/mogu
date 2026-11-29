@@ -166,7 +166,31 @@ const MESSAGES = {
   banned_word: '使えない言葉が入っています。',
   photo_too_small: '写真が小さすぎます。もう少し大きい写真を選んでください。',
   tag_limit: 'ハッシュタグは5つまでです。',
+  photo_required: '写真を1枚以上足してください。',
 };
+
+// 電波が届かない・サーバーに届かなかった、という失敗か
+function isNetworkError(raw) {
+  return /Failed to fetch|Load failed|NetworkError|network|timed? ?out|ERR_INTERNET|ECONNREFUSED/i.test(raw);
+}
+
+// 登録に失敗したときに出す見出し・文言・くわしい理由（⑱-19）
+//   ・電波のとき     →「通信できません」
+//   ・理由が分かるとき →「登録できませんでした」＋その理由
+//   ・分からないとき   → 見出しと文言に加えて、くわしい理由を小さく出す
+//     （これまでは何でも「通信できません」になり、本当の原因が見えなかった）
+export function registerErrorInfo(err) {
+  const raw = String(err?.message || err?.error_description || err?.error || err || '');
+  if (isNetworkError(raw)) {
+    return { title: '通信できません', message: '電波のよい場所で、もう一度お願いします。', detail: null };
+  }
+  const key = Object.keys(MESSAGES).find((k) => raw.includes(k));
+  if (key) return { title: '登録できませんでした', message: MESSAGES[key], detail: null };
+  if (err?.stage === 'photo') {
+    return { title: '写真を送れませんでした', message: '写真を入れられませんでした。少し待ってもう一度お願いします。', detail: raw.slice(0, 160) || null };
+  }
+  return { title: '登録できませんでした', message: '少し待ってもう一度お願いします。', detail: raw.slice(0, 160) || null };
+}
 
 export function registerErrorMessage(err) {
   const raw = String(err?.message || '');
