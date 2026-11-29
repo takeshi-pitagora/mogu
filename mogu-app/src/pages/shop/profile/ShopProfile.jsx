@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SWIPE_BACK_EDGE, inScrolledRow, useSwipeBack } from '../../../lib/useSwipeBack';
 import { color, font, stroke } from '../../../theme/tokens';
 import {
   SHOW_GROW,
@@ -46,6 +47,9 @@ const TABS = [
 export default function ShopProfile({ shopId, onBack, onOpenTag, onSendToGroup, onReport, onEdit, onShare, onNeedAccount }) {
   const toast = useToast();
   const [data, setData] = useState(null);
+  // 右へスワイプして戻る（左上の戻ると同じ）。
+  //   写真の帯・タブは横にスクロールするので、その先頭にいるときだけ戻る
+  const rootRef = useRef(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState('overview');
   const [menu, setMenu] = useState(false);
@@ -146,6 +150,12 @@ export default function ShopProfile({ shopId, onBack, onOpenTag, onSendToGroup, 
     }
   };
 
+  useSwipeBack(rootRef, {
+    onClose: onBack,
+    ready: !!data && !data.closed_hidden,
+    shouldStart: (e) => e.clientX <= SWIPE_BACK_EDGE || !inScrolledRow(e.target, rootRef.current),
+  });
+
   if (failed) return <ErrorState kind="offline" onRetry={retry} />;
   if (!data) return <LoadingState />;
   if (data.closed_hidden) {
@@ -166,8 +176,8 @@ export default function ShopProfile({ shopId, onBack, onOpenTag, onSendToGroup, 
   const counts = { photos: photos.length, menu: (data.menu || []).length, comments: data.comment_count || 0 };
 
   return (
-    <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: color.white }}>
-      <div ref={scroller} style={{ flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <div ref={rootRef} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', background: color.white, boxShadow: '-8px 0 24px rgba(0,0,0,0.12)' }}>
+      <div ref={scroller} style={{ flex: 1, minHeight: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
         {/* 写真（300・横に送って点で何枚目か） */}
         <PhotoHeader
           photos={photos}

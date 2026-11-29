@@ -10,6 +10,7 @@ import { fetchMyGroups, fetchSaved, saveShop, sendToGroup, setSavedHidden } from
 import { canShare, openExternal, shareText } from '../../lib/open';
 import SendToGroupSheet from './SendToGroupSheet';
 import { FEATURES } from '../../lib/features';
+import { SWIPE_BACK_EDGE, useSwipeBack } from '../../lib/useSwipeBack';
 
 // お店の詳細（確定版 Final-09 の 9・10・11）
 //   写真（高さ540・横に送る・点）、右上に［共有］［閉じる］。下のほうにエリアとジャンル、店名（Dela 30）、評価（Dela 48）と件数・データ元
@@ -60,6 +61,22 @@ export default function ShopDetail({ shop, from = 'saved', onClose, onSavedChang
   const [sendOpen, setSendOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const swipe = useRef(null);
+  // 右へスワイプして閉じる（右上の×と同じ）。
+  //   写真の上では横スワイプで写真を送るので、1枚目のとき・左端から始めたときだけ戻る
+  const rootRef = useRef(null);
+  const photoRef = useRef(null);
+  const photoAt = useRef(0);
+  useEffect(() => {
+    photoAt.current = photo;
+  }, [photo]);
+  useSwipeBack(rootRef, {
+    onClose,
+    shouldStart: (e) => {
+      if (e.clientX <= SWIPE_BACK_EDGE) return true;
+      if (photoRef.current && photoRef.current.contains(e.target)) return photoAt.current === 0;
+      return true;
+    },
+  });
 
   // ホームから開いたとき：もう保存しているかを確かめる
   useEffect(() => {
@@ -122,10 +139,11 @@ export default function ShopDetail({ shop, from = 'saved', onClose, onSavedChang
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={shop.name} className="ui-sub-enter" style={{ position: 'fixed', inset: 0, zIndex: 60, background: color.bg, fontFamily: font.plex, color: color.ink }}>
-      <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > PHOTO_H - 110)} style={{ position: 'absolute', inset: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <div ref={rootRef} role="dialog" aria-modal="true" aria-label={shop.name} className="ui-sub-enter" style={{ position: 'fixed', inset: 0, zIndex: 60, background: color.bg, fontFamily: font.plex, color: color.ink, boxShadow: '-8px 0 24px rgba(0,0,0,0.12)' }}>
+      <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > PHOTO_H - 110)} style={{ position: 'absolute', inset: 0, overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}>
         {/* 写真と名前・評価 */}
         <div
+          ref={photoRef}
           onPointerDown={onPhotoDown}
           onPointerUp={onPhotoUp}
           onPointerCancel={() => (swipe.current = null)}
