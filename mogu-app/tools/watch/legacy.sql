@@ -71,3 +71,10 @@ do $$ declare t record; begin
     execute format('alter table public.%I disable row level security', t.tablename);
   end loop;
 end $$;
+
+-- 本番の restaurants は Google 時代の place_id が「空ではいけない」になっていた。
+-- 点検でも同じにして、fix23 で外れることを確かめられるようにする
+alter table public.restaurants add column if not exists place_id text;
+update public.restaurants set place_id = 'gp:' || id where place_id is null;
+alter table public.restaurants alter column place_id set not null;
+create unique index if not exists restaurants_place_id_key on public.restaurants (place_id);
